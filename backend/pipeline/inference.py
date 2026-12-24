@@ -83,7 +83,7 @@ def predict_survey_proba(
     batches = range(0, len(texts), batch_size)
     if show_progress:
         from tqdm import tqdm
-        batches = tqdm(batches, desc="Model Processing", unit="batch")
+        batches = tqdm(batches, desc="🤖 Model Processing", unit="batch")
 
     for start in batches:
         idx = order[start:start + batch_size]

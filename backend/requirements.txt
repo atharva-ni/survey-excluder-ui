@@ -1,4 +1,4 @@
-# Same versions as the model repository (SurvayExtruderModel/requirements.txt), plus the API server.
+# Same versions as the model repository (survey-excluder-model/requirements.txt), plus the API server.
 # Tested with Python 3.14.3. For GPU support install the CUDA build of PyTorch first, e.g.:
 #   pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cu126
 torch==2.13.0

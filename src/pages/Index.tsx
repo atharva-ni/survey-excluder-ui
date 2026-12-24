@@ -50,7 +50,6 @@ const Index = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<ClassificationResult | null>(null);
   const [runId, setRunId] = useState(0);
-  const [excludeMagazine, setExcludeMagazine] = useState(false);
   const [status, setStatus] = useState<BackendStatus>({ state: "checking" });
 
   const checkHealth = useCallback(async () => {
@@ -80,7 +79,6 @@ const Index = () => {
     try {
       const formData = new FormData();
       formData.append("file", uploadedFile);
-      formData.append("exclude_magazine_overviews", String(excludeMagazine));
 
       const response = await fetch(`${API_URL}/classify`, { method: "POST", body: formData });
       if (!response.ok) {
@@ -140,13 +138,11 @@ const Index = () => {
                 disabled={!uploadedFile}
                 isRunning={isRunning}
                 onRun={handleRunModel}
-                excludeMagazine={excludeMagazine}
-                onExcludeMagazineChange={setExcludeMagazine}
               />
             </div>
           </Card>
 
-          <ResultsDisplay key={runId} results={results} isRunning={isRunning} excludeMagazine={excludeMagazine} />
+          <ResultsDisplay key={runId} results={results} isRunning={isRunning} />
         </div>
       </div>
     </main>

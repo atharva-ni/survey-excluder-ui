@@ -1,9 +1,10 @@
 """
 Survey Excluder API
 ===================
-Classifies uploaded publication lists into survey / magazine-overview /
-non-paper / research, and recalculates h-index, i10-index and citations
-without the excluded surveys (non-papers count in both).
+Classifies uploaded publication lists with the learned hybrid (fine-tuned
+DistilBERT + metadata features, logistic regression) into survey / non-paper /
+research, and recalculates h-index, i10-index and citations without the
+surveys (non-papers count in both).
 
 The classification pipeline in ./pipeline is a copy of the model repository's
 code (see pipeline/README.md); the model is loaded once at startup.
@@ -17,7 +18,6 @@ import threading
 import time
 import traceback
 from contextlib import asynccontextmanager
-from typing import Optional
 
 import pandas as pd
 import uvicorn
@@ -27,16 +27,16 @@ from fastapi.middleware.cors import CORSMiddleware
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BACKEND_DIR, "pipeline"))
 
-from classifier import MODES, calculate_indices, categorize, classify_frame, prepare_frame  # noqa: E402
-from hybrid import LearnedHybrid  # noqa: E402
+from classifier import calculate_indices, categorize, prepare_frame  # noqa: E402
 from inference import load_config, load_model, predict_survey_proba  # noqa: E402
+from learned_hybrid import LearnedHybrid, cls_embeddings, hybrid_features  # noqa: E402
 from text_utils import paper_text  # noqa: E402
 
 MODEL_PATH = os.environ.get("SURVEY_MODEL_PATH", os.path.join(BACKEND_DIR, "distilbert_survey_model"))
-PIPELINE_COMMIT = "9629e4d"
+PIPELINE_COMMIT = "5658b50+2026-09-29"  # model repository commit + uncommitted changes of that date
 MAX_UPLOAD_MB = 50
 REQUIRED_MODEL_FILES = ("config.json", "model.safetensors", "tokenizer.json",
-                        "survey_config.json", "hybrid_combiner.joblib")
+                        "survey_config.json", "survey_combiner.joblib")  # survey_combiner.joblib = learned hybrid
 
 # Accepted spellings of each input column (compared lower-cased and stripped)
 COLUMN_ALIASES = {
@@ -60,9 +60,9 @@ def load_pipeline() -> None:
         raise RuntimeError(f"Model folder '{MODEL_PATH}' is missing {missing}. "
                            "Copy the trained model from the model repository (see README).")
     tokenizer, model = load_model(MODEL_PATH)
-    combiner = LearnedHybrid.load(MODEL_PATH)
+    hybrid = LearnedHybrid.load(MODEL_PATH)
     config = load_config(MODEL_PATH)
-    STATE.update(tokenizer=tokenizer, model=model, combiner=combiner, config=config,
+    STATE.update(tokenizer=tokenizer, model=model, hybrid=hybrid, config=config,
                  device=str(next(model.parameters()).device))
     print(f"Model loaded from '{MODEL_PATH}' on {STATE['device']}")
 
@@ -141,7 +141,8 @@ def health():
         "modelPath": MODEL_PATH,
         "device": STATE.get("device"),
         "distilbertThreshold": STATE.get("config", {}).get("threshold"),
-        "hybridThreshold": getattr(STATE.get("combiner"), "threshold", None),
+        "model": "learned hybrid",
+        "hybridThreshold": getattr(STATE.get("hybrid"), "threshold", None),
         "pipelineCommit": PIPELINE_COMMIT,
     }
 
@@ -154,8 +155,9 @@ def classify(
 ):
     if not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="File must be a CSV")
-    if mode not in MODES:
-        raise HTTPException(status_code=400, detail=f"mode must be one of {list(MODES)}")
+    # Only the learned hybrid is served; 'mode' and 'exclude_magazine_overviews' are accepted for compatibility
+    if mode != "learned":
+        raise HTTPException(status_code=400, detail="mode must be 'learned' (the only model served)")
 
     content = file.file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(content) > MAX_UPLOAD_MB * 1024 * 1024:
@@ -168,13 +170,14 @@ def classify(
     try:
         start = time.time()
         frame = prepare_frame(df)
-        survey_proba: Optional[object] = None
-        if mode != "keyword":
-            texts = [paper_text(t, a) for t, a in zip(frame["Title"], frame["Abstract"])]
-            with INFERENCE_LOCK:
-                survey_proba = predict_survey_proba(texts, STATE["tokenizer"], STATE["model"],
-                                                    max_length=STATE["config"].get("max_length", 384))
-        is_survey, score = classify_frame(frame, model_path=MODEL_PATH, mode=mode, survey_proba=survey_proba)
+        texts = [paper_text(t, a) for t, a in zip(frame["Title"], frame["Abstract"])]
+        with INFERENCE_LOCK:
+            survey_proba = predict_survey_proba(texts, STATE["tokenizer"], STATE["model"],
+                                                max_length=STATE["config"].get("max_length", 384))
+            embeddings = cls_embeddings(frame, MODEL_PATH, tokenizer=STATE["tokenizer"], model=STATE["model"])
+        hybrid = STATE["hybrid"]
+        score = hybrid.predict_proba(hybrid_features(frame, survey_proba, embeddings))
+        is_survey = (score >= hybrid.threshold).astype(int)
         df["Category"] = categorize(frame, is_survey)
         df["SurveyScore"] = [round(float(s), 4) for s in score]
         processing_time = time.time() - start
@@ -182,9 +185,9 @@ def classify(
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Classification failed: {e}")
 
-    # Only surveys are removed from the metrics; non-papers stay in both (as in the paper)
-    excluded_categories = {"survey"} | ({"magazine-overview"} if exclude_magazine_overviews else set())
-    excluded = df["Category"].isin(excluded_categories)
+    # Only surveys are removed from the metrics; non-papers stay in both (as in the paper).
+    # The learned hybrid decides magazine articles itself, so no 'magazine-overview' category is produced.
+    excluded = df["Category"] == "survey"
     df["Prediction"] = (~excluded).astype(int)  # 0 = survey (excluded), 1 = kept
     kept_df, excluded_df = df[~excluded], df[excluded]
 

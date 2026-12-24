@@ -1,6 +1,9 @@
-# SurvayExtruderU
+# Survey Excluder: Web Interface
 
-Web interface for the survey-paper classifier from [SurvayExtruderModel](https://github.com/atharva-ni/SurvayExtruderModel).
+> **Note:** This interface serves the earlier Survey Excluder model (DistilBERT and a learned hybrid). The current version of
+> the classifier is **SciGenre**: [code](https://github.com/nimaafraz/scigenre) · [model](https://huggingface.co/nimaafraz/scigenre).
+
+Web interface for the survey-paper classifier from [survey-excluder-model](https://github.com/atharva-ni/survey-excluder-model).
 Upload a publication list (CSV) and the app shows which papers are surveys, and how the h-index, i10-index
 and citation count change without them.
 
@@ -12,16 +15,18 @@ and citation count change without them.
   reference count.
 - Each paper then gets one **category**:
 
-| Category | Meaning | Default |
+| Category | Meaning | In the adjusted metrics |
 |---|---|---|
-| `survey` | Survey, tutorial or review | Excluded |
-| `non-paper` | Book, editorial, erratum (from publication type or title) | Excluded |
-| `magazine-overview` | Magazine article flagged by the model that does not call itself a survey | Kept (optional switch to exclude) |
+| `survey` | Survey, tutorial or review | Removed |
+| `non-paper` | Book, editorial, erratum (from publication type or title) | Kept, never counted as a survey |
 | `research` | Original research | Kept |
 
 Papers with only a title (no abstract, venue or type) count as surveys only if the title says so.
-Measured performance: 95% accuracy on 1,925 held-out papers; 96% of unseen papers on five authors'
-Google Scholar top-20 lists classified correctly. See the model repository's `reports/` for details.
+On 1,925 held-out papers the model reaches 93.6% accuracy. See the model repository's `reports/` for all results.
+
+## Tech stack
+
+React, TypeScript, Vite, Tailwind CSS and shadcn/ui, with a FastAPI and PyTorch backend.
 
 ## Prerequisites
 
@@ -36,8 +41,10 @@ The model is not stored in this repository (it is ~270 MB). Copy these files fro
 
 ```
 config.json   model.safetensors   tokenizer.json   tokenizer_config.json
-survey_config.json   hybrid_combiner.joblib
+survey_config.json   survey_combiner.joblib
 ```
+
+`survey_combiner.joblib` is the learned hybrid, the model the web interface serves.
 
 The backend refuses to start if any of them is missing. To use a model stored elsewhere, set
 `SURVEY_MODEL_PATH` to its folder.
@@ -75,7 +82,7 @@ For GPU inference, install the CUDA build of PyTorch before the requirements
 | Title | yes | `title` |
 | Citation count | yes | `n_citation`, `citations`, `citationCount`, `cited_by_count`, … |
 | Abstract | recommended | `abstract` |
-| Venue | recommended (needed for the magazine rule) | `venue`, `journal`, `source` |
+| Venue | recommended | `venue`, `journal`, `source` |
 | Publication type | recommended (detects books and editorials) | `type`, `publicationTypes` |
 | References | optional | `ReferenceCount`, or `references` as a `;`-separated list |
 
@@ -83,14 +90,10 @@ Files exported by the model repository (`python main.py extract …`) work as th
 
 ## API
 
-- `GET /health`: model status, device and thresholds
-- `POST /classify`: multipart form with
-  - `file`: the CSV
-  - `exclude_magazine_overviews`: `true` / `false` (default `false`)
-  - `mode`: `learned` (default), `or`, `model` or `keyword`
-
-  Returns counts per category, metrics before and after exclusion, and the kept and excluded papers,
-  each with `Category`, `SurveyScore` and `Prediction` (1 = kept, 0 = excluded).
+- `GET /health`: model status and device
+- `POST /classify`: multipart form with `file` (the CSV). Returns counts per category, metrics before and after
+  exclusion, and the kept and excluded papers, each with `Category`, `SurveyScore` and `Prediction`
+  (1 = kept, 0 = excluded).
 
 The backend listens on 127.0.0.1 only. Set `HOST=0.0.0.0` to make it reachable from other machines, and
 `VITE_API_URL` (frontend) if it runs on a different address than `http://localhost:8000`.

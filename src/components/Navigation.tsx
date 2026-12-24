@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
-export const APP_NAME = "Survey Paper Classifier";
+export const APP_NAME = "Survey Excluder";
 
 const links = [
   { to: "/classify", label: "Classify" },
@@ -16,7 +16,7 @@ export const Navigation = () => {
       <div className="container mx-auto flex h-14 items-center justify-between px-6">
         <Link to="/" className="flex items-center gap-2.5">
           <span className="flex h-7 w-7 items-center justify-center rounded bg-primary text-xs font-semibold text-primary-foreground">
-            SP
+            SE
           </span>
           <span className="text-sm font-semibold tracking-tight text-foreground">{APP_NAME}</span>
         </Link>

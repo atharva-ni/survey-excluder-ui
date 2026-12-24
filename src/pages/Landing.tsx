@@ -2,27 +2,30 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { APP_NAME, Navigation } from "@/components/Navigation";
 import { ArrowRight } from "lucide-react";
+import { VALIDATION } from "@/lib/validation";
 
 const features = [
   {
     title: "Hybrid classifier",
     description:
-      "A fine-tuned DistilBERT model combined with title, abstract and reference-count cues to identify survey and review papers.",
+      "A fine-tuned DistilBERT model and metadata features combined in a learned hybrid (logistic regression), followed by rules for title-only records and non-papers.",
   },
   {
-    title: "Validated accuracy",
+    title: "Manual review",
     description:
-      "95% accuracy on 1,925 held-out papers, cross-checked against authors' Google Scholar profiles.",
+      "Every decision is listed with its survey score, ranked by citations, and can be overridden before export.",
   },
   {
     title: "Citation metrics",
-    description: "h-index, i10-index and total citations computed with and without the excluded papers.",
+    description:
+      "h-index, i10-index and citations with and without the excluded papers, recalculated live when you override a decision.",
   },
   {
     title: "Runs locally",
     description: "The model runs on your machine. Uploaded publication lists are not sent to any external service.",
   },
 ];
+
 
 const steps = [
   {
@@ -31,11 +34,11 @@ const steps = [
   },
   {
     title: "Classify",
-    description: "Each paper is labelled as survey/review, non-paper, magazine overview or research.",
+    description: "Each paper is labelled as survey/review, non-paper or research.",
   },
   {
     title: "Review and export",
-    description: "Compare metrics, check the most-cited exclusions and download non-survey and excluded papers as CSV.",
+    description: "Compare metrics, review the most-cited exclusions, override any decision and export the results as CSV.",
   },
 ];
 
@@ -65,6 +68,16 @@ const Landing = () => {
               <Link to="/about">Read the methodology</Link>
             </Button>
           </div>
+
+          <dl className="mt-14 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
+            {VALIDATION.map((item) => (
+              <div key={item.label} className="bg-card px-5 py-4">
+                <dt className="text-xs text-muted-foreground">{item.label}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-foreground sm:text-2xl">{item.value}</dd>
+                <dd className="mt-0.5 text-xs text-muted-foreground">{item.detail}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
